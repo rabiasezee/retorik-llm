@@ -1,21 +1,20 @@
-name: Retorik Docker CI-CD
+name: Retorik v2 Docker CI-CD
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['.github/workflows/docker.yml']
+    branches: [retorik-v2]
+    paths: ['.github/workflows/docker.yml', 'app.py', 'Dockerfile', 'requirements.txt']
 
 permissions:
   contents: read
 
 jobs:
   build-test-push:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Retorik ilk derleme baslat'
     runs-on: ubuntu-latest
 
     env:
-      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v1
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v2
 
     steps:
       - name: Proje dosyalarini al
@@ -28,6 +27,7 @@ jobs:
         run: |
           docker run -d \
             --name retorik-test \
+            --memory=6g --memory-swap=6g --cpus=2 \
             -e HF_HUB_OFFLINE=1 \
             -p 127.0.0.1:8000:8000 \
             "$IMAGE"
@@ -35,7 +35,7 @@ jobs:
       - name: Saglik testi
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8000/saglik; then
+            if curl -fsS http://127.0.0.1:8000/saglik | grep -F 'Qwen/Qwen3-1.7B'; then
               exit 0
             fi
             sleep 5
@@ -44,13 +44,16 @@ jobs:
 
       - name: Soru cevap testi
         run: |
-          curl --fail --max-time 180 \
+          curl --fail --max-time 300 \
             -X POST http://127.0.0.1:8000/api/sor \
             -H "Content-Type: application/json" \
             -d '{"soru":"Yapay zeka nedir?"}' \
             -o cevap.json
 
           python -c "import json; d=json.load(open('cevap.json')); assert isinstance(d.get('cevap'), str) and d['cevap'].strip(); print(d['cevap'])"
+
+      - name: Bellek kontrolu
+        run: docker stats --no-stream retorik-test
 
       - name: Docker Hub girisi
         env:
