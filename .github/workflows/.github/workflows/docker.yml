@@ -1,0 +1,67 @@
+
+name: Retorik Docker CI-CD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+
+    env:
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v1
+
+    steps:
+      - name: Proje dosyalarini al
+        uses: actions/checkout@v6
+
+      - name: Docker imajini olustur
+        run: docker build -t "$IMAGE" .
+
+      - name: Konteyneri baslat
+        run: |
+          docker run -d \
+            --name retorik-test \
+            -e HF_HUB_OFFLINE=1 \
+            -p 127.0.0.1:8000:8000 \
+            "$IMAGE"
+
+      - name: Saglik testi
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/saglik; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Soru cevap testi
+        run: |
+          curl --fail --max-time 180 \
+            -X POST http://127.0.0.1:8000/api/sor \
+            -H "Content-Type: application/json" \
+            -d '{"soru":"Yapay zeka nedir?"}' \
+            -o cevap.json
+
+          python -c "import json; d=json.load(open('cevap.json')); assert isinstance(d.get('cevap'), str) and d['cevap'].strip(); print(d['cevap'])"
+
+      - name: Docker Hub girisi
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login \
+            -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Docker Hub yukleme
+        run: docker push "$IMAGE"
+
+      - name: Test loglari ve temizlik
+        if: always()
+        run: |
+          docker logs retorik-test || true
+          docker rm -f retorik-test || true
