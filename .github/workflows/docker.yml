@@ -2,12 +2,16 @@ name: Retorik Docker CI-CD
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/docker.yml']
 
 permissions:
   contents: read
 
 jobs:
   build-test-push:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Retorik ilk derleme baslat'
     runs-on: ubuntu-latest
 
     env:
