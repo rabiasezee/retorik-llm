@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch
+from huggingface_hub import snapshot_download
 import re
 from threading import Lock
 
@@ -9,9 +10,10 @@ torch.set_num_threads(2)
 torch.set_num_interop_threads(1)
 
 print("Model yukleniyor...", flush=True)
-tokenizer = AutoTokenizer.from_pretrained(MODEL)
+model_path = snapshot_download(MODEL, local_files_only=True)
+tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
 model = AutoModelForCausalLM.from_pretrained(
-    MODEL, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True
+    model_path, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True, local_files_only=True
 ).eval()
 print("Model hazir.", flush=True)
 
