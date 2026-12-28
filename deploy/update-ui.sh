@@ -2,10 +2,10 @@
 # Deploy only Streamlit. Preserve the existing model and Apache configuration.
 set -Eeuo pipefail
 
-SOURCE="https://raw.githubusercontent.com/rabiasezee/retorik-llm/f97e08fa4d3bfb119e5d1760325022ada9b472d7/bot"
+SOURCE="https://raw.githubusercontent.com/rabiasezee/retorik-llm/bd9e9cfbd38ebe5f62a9843b4c3ee91a453aac52/bot"
 WORK="$(mktemp -d)"
 BACKUP="bot-before-ui-$(date +%s)"
-IMAGE="retorik-ui:20261228"
+IMAGE="retorik-ui:20261228-fix1"
 SWITCHED=0
 SUCCESS=0
 
@@ -30,7 +30,7 @@ curl -fsSL "$SOURCE/Dockerfile" -o "$WORK/Dockerfile"
 curl -fsSL "$SOURCE/.streamlit/config.toml" -o "$WORK/.streamlit/config.toml"
 
 sudo docker build -t "$IMAGE" "$WORK"
-sudo docker run --rm --network yzo-net --entrypoint python "$IMAGE" -c 'from streamlit.testing.v1 import AppTest; import requests; app=AppTest.from_file("/app/app.py").run(timeout=30); assert not app.exception, app.exception; r=requests.get("http://llm-api:8000/saglik", timeout=15); r.raise_for_status(); assert r.json()["model"] == "Qwen/Qwen3-1.7B"; print("Arayuz ve mevcut model saglik testi OK")'
+sudo docker run --rm --network yzo-net --entrypoint python "$IMAGE" -c 'from streamlit.testing.v1 import AppTest; import requests; app=AppTest.from_file("/app/app.py").run(timeout=30); assert not app.exception, app.exception; from unittest.mock import patch; from types import SimpleNamespace; fake=SimpleNamespace(ok=True,json=lambda: {"cevap":"Deneme yaniti"}); exec("with patch(\"requests.post\", return_value=fake):\n app.chat_input[0].set_value(\"Test sorusu\").run(timeout=30)\n assert not app.exception, app.exception\n app.run(timeout=30)\n assert not app.exception, app.exception"); r=requests.get("http://llm-api:8000/saglik", timeout=15); r.raise_for_status(); assert r.json()["model"] == "Qwen/Qwen3-1.7B"; print("Arayuz ve mevcut model saglik testi OK")'
 
 sudo docker stop bot
 if ! sudo docker rename bot "$BACKUP"; then
