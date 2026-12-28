@@ -6,7 +6,7 @@ import requests
 import streamlit as st
 
 API = os.environ.get("API_URL", "http://llm-api:8000")
-st.set_page_config(page_title="Retorik | Araştırma Asistanı", page_icon="R", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Retorik | Araştırma Asistanı", page_icon="⚖️", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""
 <style>
@@ -102,7 +102,7 @@ if not messages:
                 st.caption(example)
 
 for message in messages:
-    with st.chat_message(message["role"], avatar="R" if message["role"] == "assistant" else None):
+    with st.chat_message(message["role"], avatar="⚖️" if message["role"] == "assistant" else None):
         st.markdown(message["content"])
 
 typed = st.chat_input("Sorunuzu yazınız...", max_chars=5000)
@@ -114,7 +114,7 @@ if question:
     messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
         st.markdown(question)
-    with st.chat_message("assistant", avatar="R"):
+    with st.chat_message("assistant", avatar="⚖️"):
         started = time.monotonic()
         with st.spinner("Yanıt hazırlanıyor…"):
             try:
