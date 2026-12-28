@@ -1,10 +1,10 @@
-name: Retorik v2 Docker CI-CD
+name: Retorik v3 Docker CI-CD
 
 on:
   workflow_dispatch:
   push:
-    branches: [retorik-v2]
-    paths: ['.github/workflows/docker.yml', 'app.py', 'Dockerfile', 'requirements.txt']
+    branches: [retorik-v3]
+    paths: ['.github/workflows/docker.yml', 'app.py', 'Dockerfile', 'requirements.txt', 'bot/**', 'tests/**']
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v2
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v3
 
     steps:
       - name: Proje dosyalarini al
@@ -52,6 +52,21 @@ jobs:
 
           python -c "import json; d=json.load(open('cevap.json')); assert isinstance(d.get('cevap'), str) and d['cevap'].strip(); print(d['cevap'])"
 
+      - name: Akis entegrasyon testi
+        run: python tests/check_stream.py
+
+      - name: Arayuz imajini derle
+        run: docker build -t retorik-ui-test bot
+
+      - name: Arayuz baslatma testi
+        run: |
+          docker run -d --name retorik-ui-test -p 127.0.0.1:8501:8501 retorik-ui-test
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8501/_stcore/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
       - name: Bellek kontrolu
         run: docker stats --no-stream retorik-test
 
@@ -71,3 +86,5 @@ jobs:
         run: |
           docker logs retorik-test || true
           docker rm -f retorik-test || true
+          docker logs retorik-ui-test || true
+          docker rm -f retorik-ui-test || true
