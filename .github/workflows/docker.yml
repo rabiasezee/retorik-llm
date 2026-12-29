@@ -1,10 +1,17 @@
-name: Retorik v3 Docker CI-CD
+name: Retorik v4 Docker CI-CD
 
 on:
   workflow_dispatch:
   push:
-    branches: [retorik-v3]
-    paths: ['.github/workflows/docker.yml', 'app.py', 'Dockerfile', 'requirements.txt', 'bot/**', 'tests/**']
+    branches: [retorik-v4]
+    paths:
+      - '.github/workflows/docker.yml'
+      - 'Dockerfile'
+      - 'api/**'
+      - 'data/**'
+      - 'ui/**'
+      - 'tests/**'
+      - 'training/**'
 
 permissions:
   contents: read
@@ -14,25 +21,32 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v3
+      API_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-llm:v4
+      UI_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/retorik-ui:v4
 
     steps:
       - name: Proje dosyalarini al
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
-      - name: Docker imajini olustur
-        run: docker build -t "$IMAGE" .
+      - name: Birim testlerini calistir (pytest)
+        run: |
+          python -m pip install --upgrade pip
+          pip install flask==3.1.2 requests pypdf fpdf2 pytest psutil
+          pytest -v
 
-      - name: Konteyneri baslat
+      - name: API Docker imajini olustur
+        run: docker build -t "$API_IMAGE" .
+
+      - name: API konteynerini baslat
         run: |
           docker run -d \
             --name retorik-test \
             --memory=6g --memory-swap=6g --cpus=2 \
             -e HF_HUB_OFFLINE=1 \
             -p 127.0.0.1:8000:8000 \
-            "$IMAGE"
+            "$API_IMAGE"
 
-      - name: Saglik testi
+      - name: Saglik ve RAG kontrolu
         run: |
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8000/saglik | grep -F 'Qwen/Qwen3-1.7B'; then
@@ -42,25 +56,23 @@ jobs:
           done
           exit 1
 
-      - name: Soru cevap testi
+      - name: Soru cevap ve kaynak testi
         run: |
           curl --fail --max-time 300 \
             -X POST http://127.0.0.1:8000/api/sor \
             -H "Content-Type: application/json" \
-            -d '{"soru":"Yapay zeka nedir?"}' \
+            -d '{"soru":"Hak ehliyeti ile fiil ehliyeti farki nedir?","mod":"kisa","alan":"hukuk","rag_kullan":true}' \
             -o cevap.json
 
-          python -c "import json; d=json.load(open('cevap.json')); assert isinstance(d.get('cevap'), str) and d['cevap'].strip(); print(d['cevap'])"
+          python -c "import json; d=json.load(open('cevap.json')); assert isinstance(d.get('cevap'), str) and d['cevap'].strip(); assert len(d.get('kaynaklar', [])) >= 1; print(d['cevap'])"
 
-      - name: Akis entegrasyon testi
+      - name: Akis entegrasyon testi (/api/akis)
         run: python tests/check_stream.py
 
-      - name: Arayuz imajini derle
-        run: docker build -t retorik-ui-test bot
-
-      - name: Arayuz baslatma testi
+      - name: Arayuz imajini derle ve test et
         run: |
-          docker run -d --name retorik-ui-test -p 127.0.0.1:8501:8501 retorik-ui-test
+          docker build -f ui/Dockerfile -t "$UI_IMAGE" .
+          docker run -d --name retorik-ui-test -p 127.0.0.1:8501:8501 "$UI_IMAGE"
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8501/_stcore/health; then exit 0; fi
             sleep 2
@@ -78,8 +90,10 @@ jobs:
           echo "$DOCKERHUB_TOKEN" | docker login \
             -u "$DOCKERHUB_USERNAME" --password-stdin
 
-      - name: Docker Hub yukleme
-        run: docker push "$IMAGE"
+      - name: Docker Hub yukleme (API ve UI v4)
+        run: |
+          docker push "$API_IMAGE"
+          docker push "$UI_IMAGE"
 
       - name: Test loglari ve temizlik
         if: always()
