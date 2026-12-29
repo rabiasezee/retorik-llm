@@ -5,7 +5,12 @@ from __future__ import annotations
 import io
 import json
 import py_compile
+import sys
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import pytest
 from pypdf import PdfReader
@@ -16,9 +21,6 @@ from api.pdf_service import generate_report_pdf
 from api.rag import LegalRagStore, tokenize_tr
 from training.benchmark import run_benchmark
 from training.veri_dogrula import validate_jsonl
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture()
