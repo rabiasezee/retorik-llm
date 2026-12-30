@@ -21,23 +21,25 @@ from api.rag import LegalRagStore
 
 DEFAULT_RAG_PATH = PROJECT_ROOT / "data" / "mevzuat_kaynaklari.json"
 
-MODE_LIMITS = {"kisa": 96, "standart": 192, "detayli": 384}
+MODE_LIMITS = {"kisa": 160, "standart": 320, "detayli": 512}
 MODE_STYLES = {
-    "kisa": "Soruyu 2-4 cümlede doğrudan cevapla.",
-    "standart": "Önce kısa yanıt ver, ardından nedenini ve önemli ayrıntıları açıkla.",
-    "detayli": "Soruyu kapsamlı açıkla. Uygunsa başlıklar, gerekçeler, örnekler ve istisnalar kullan. Gereksiz tekrar yapma.",
+    "kisa": "Soruyu doğrudan anla ve 3-5 net Türkçe cümleyle özlü şekilde cevapla.",
+    "standart": "Soruyu dikkatlice analiz et. Önce net cevabı ver, ardından gerekçesini ve önemli ayrıntıları düzgün Türkçe ile açıkla.",
+    "detayli": "Soruyu kapsamlı analiz et. Başlıklar, gerekçeler, örnekler ve varsa istisnalar kullanarak açık ve akıcı Türkçe ile yanıtla.",
 }
 
 LEGAL_SYSTEM_PROMPT = (
-    "Sen Retorik adlı bir Türkçe hukuk araştırma asistanısın. "
-    "Açık, düzenli, tarafsız ve doğru Türkçe yanıtlar ver. "
+    "Sen Retorik adlı uzman bir Türkçe hukuk araştırma asistanısın. "
+    "Kullanıcının sorusunu dikkatle oku, tam olarak ne sorulduğunu anla ve yalnızca doğal, akıcı, dilbilgisi kurallarına uygun Türkçe ile yanıt ver. "
+    "Başka dilde kelime veya alakasız eklemeler yapma. "
     "Emin olmadığın veya verilen kaynaklarda bulunmayan kanun maddesi, tarih ya da Yargıtay/Danıştay karar numarasını ASLA uydurma. "
     "Verilen kaynaklara [Kaynak 1], [Kaynak 2] biçiminde atıf yap; bilgi eksikse bunu açıkça belirt."
 )
 
 GENERAL_SYSTEM_PROMPT = (
     "Sen Retorik adlı bir Türkçe araştırma asistanısın. "
-    "Kısa, doğru ve anlaşılır yanıtlar ver. Bilmediğin konularda bilgi uydurma."
+    "Kullanıcının sorusunu dikkatle oku, doğrudan soruya odaklan ve yalnızca doğal, akıcı, doğru Türkçe ile yanıt ver. "
+    "Bilmediğin konularda bilgi uydurma."
 )
 
 

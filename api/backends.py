@@ -49,7 +49,7 @@ class BaseBackend(ABC):
         self,
         messages: list[dict[str, str]],
         max_new_tokens: int = 384,
-        temperature: float = 0.4,
+        temperature: float = 0.3,
         top_p: float = 0.85,
         top_k: int = 20,
     ) -> dict[str, Any]:
@@ -150,7 +150,7 @@ class TransformersBackend(BaseBackend):
         self,
         messages: list[dict[str, str]],
         max_new_tokens: int = 384,
-        temperature: float = 0.4,
+        temperature: float = 0.3,
         top_p: float = 0.85,
         top_k: int = 20,
     ) -> dict[str, Any]:
@@ -170,6 +170,7 @@ class TransformersBackend(BaseBackend):
         gen_kwargs: dict[str, Any] = {
             "max_new_tokens": max_new_tokens,
             "do_sample": do_sample,
+            "repetition_penalty": 1.1,
             "pad_token_id": self.tokenizer.eos_token_id,
         }
         if do_sample:
@@ -317,7 +318,7 @@ class OpenVINOBackend(BaseBackend):
         self,
         messages: list[dict[str, str]],
         max_new_tokens: int = 384,
-        temperature: float = 0.4,
+        temperature: float = 0.3,
         top_p: float = 0.85,
         top_k: int = 20,
     ) -> dict[str, Any]:
@@ -337,6 +338,7 @@ class OpenVINOBackend(BaseBackend):
         gen_kwargs: dict[str, Any] = {
             "max_new_tokens": max_new_tokens,
             "do_sample": do_sample,
+            "repetition_penalty": 1.1,
             "pad_token_id": self.tokenizer.eos_token_id,
         }
         if do_sample:
@@ -381,7 +383,7 @@ class MockBackend(BaseBackend):
         self,
         messages: list[dict[str, str]],
         max_new_tokens: int = 384,
-        temperature: float = 0.4,
+        temperature: float = 0.3,
         top_p: float = 0.85,
         top_k: int = 20,
     ) -> dict[str, Any]:
