@@ -371,6 +371,86 @@ class OpenVINOBackend(BaseBackend):
         }
 
 
+class GeminiBackend(BaseBackend):
+    """Google Gemini API arka ucu (ücretsiz AI Studio API anahtarı ile hızlı Türkçe çıkarım)."""
+
+    backend_type = "gemini"
+
+    def __init__(
+        self,
+        api_key: str,
+        model_id: str = "gemini-2.5-flash",
+        max_input_tokens: int = 3072,
+    ):
+        super().__init__(model_id=model_id, adapter_path=None, max_input_tokens=max_input_tokens)
+        if not api_key or not api_key.strip():
+            raise ValueError("Gemini arka ucu için GEMINI_API_KEY ortam değişkeni gereklidir.")
+        self.api_key = api_key.strip()
+
+    def generate(
+        self,
+        messages: list[dict[str, str]],
+        max_new_tokens: int = 384,
+        temperature: float = 0.3,
+        top_p: float = 0.85,
+        top_k: int = 20,
+    ) -> dict[str, Any]:
+        import requests
+
+        started = time.monotonic()
+        system_parts = [m["content"] for m in messages if m.get("role") == "system" and m.get("content")]
+        contents = []
+        for m in messages:
+            role = m.get("role")
+            if role == "system":
+                continue
+            gemini_role = "model" if role == "assistant" else "user"
+            contents.append({"role": gemini_role, "parts": [{"text": m.get("content", "")}]})
+
+        payload: dict[str, Any] = {
+            "contents": contents,
+            "generationConfig": {
+                "maxOutputTokens": max_new_tokens,
+                "temperature": temperature,
+                "topP": top_p,
+                "topK": top_k,
+            },
+        }
+        if system_parts:
+            payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_id}:generateContent"
+        resp = requests.post(url, params={"key": self.api_key}, json=payload, timeout=60)
+        if not resp.ok:
+            raise RuntimeError(f"Gemini API hatası ({resp.status_code}): {resp.text[:300]}")
+
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise RuntimeError("Gemini API boş yanıt döndürdü.")
+        parts = candidates[0].get("content", {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts).strip()
+        usage = data.get("usageMetadata") or {}
+        elapsed = round(time.monotonic() - started, 3)
+        return {
+            "text": text,
+            "elapsed_sec": elapsed,
+            "input_tokens": int(usage.get("promptTokenCount", 0)),
+            "output_tokens": int(usage.get("candidatesTokenCount", len(text.split()))),
+            "memory_mb": get_process_memory_mb(),
+        }
+
+    def info(self) -> dict[str, Any]:
+        return {
+            "backend": self.backend_type,
+            "model": self.model_id,
+            "dtype": "cloud-api",
+            "adapter_loaded": False,
+            "adapter_path": None,
+            "memory_mb": get_process_memory_mb(),
+        }
+
+
 class MockBackend(BaseBackend):
     """Test ve modelsiz yerel geliştirme için şeffaf örnek arka uç."""
 
@@ -448,6 +528,11 @@ def create_backend_from_env() -> BaseBackend:
 
     if backend_name == "mock":
         return MockBackend(model_id=model_id, adapter_path=adapter_path)
+
+    if backend_name == "gemini":
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        return GeminiBackend(api_key=api_key, model_id=gemini_model, max_input_tokens=max_input_tokens)
 
     if backend_name == "openvino":
         model_dir = os.environ.get("OPENVINO_MODEL_DIR", "./models/qwen3-1.7b-ov-int4").strip()

@@ -239,3 +239,10 @@ def test_akis_ndjson_ve_cevap_modlari(client):
 
     bad_mode = client.post("/api/sor", json={"soru": "Test", "mod": "gecersiz"})
     assert bad_mode.status_code == 400
+
+
+def test_gemini_backend_anahtarsiz_hata_verir():
+    from api.backends import GeminiBackend
+
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        GeminiBackend(api_key="")
