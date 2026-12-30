@@ -1,4 +1,5 @@
 -r requirements.txt
 optimum[openvino]>=1.24
 nncf>=2.14
+datasets>=3,<5
 huggingface-hub
