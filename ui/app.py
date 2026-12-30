@@ -410,39 +410,59 @@ if question:
 
     with st.chat_message("assistant", avatar="⚖️"):
         started = time.monotonic()
-        with st.spinner("Yanıt hazırlanıyor…"):
-            try:
-                body = {
-                    "soru": question,
-                    "alan": area,
-                    "mod": selected_mode,
-                    "rag_kullan": use_rag,
-                    "gecmis": history_payload,
-                }
-                if st.session_state.active_pdf_id:
-                    body["belge_id"] = st.session_state.active_pdf_id
+        placeholder = st.empty()
+        placeholder.markdown("⏳ *Yanıt hazırlanıyor…*")
+        try:
+            body = {
+                "soru": question,
+                "alan": area,
+                "mod": selected_mode,
+                "rag_kullan": use_rag,
+                "gecmis": history_payload,
+            }
+            if st.session_state.active_pdf_id:
+                body["belge_id"] = st.session_state.active_pdf_id
 
-                response = requests.post(f"{API}/api/sor", json=body, timeout=300)
-                data = response.json()
+            sources = []
+            chunks = []
+            done = False
+            with requests.post(f"{API}/api/akis", json=body, stream=True, timeout=300) as response:
                 if not response.ok:
-                    raise RuntimeError(data.get("hata", "Model yanıt veremedi."))
-                answer = data.get("cevap")
-                if not isinstance(answer, str) or not answer.strip():
-                    raise RuntimeError("Model boş yanıt döndürdü.")
+                    try:
+                        err_msg = response.json().get("hata", "Model yanıt veremedi.")
+                    except ValueError:
+                        err_msg = "Model yanıt veremedi."
+                    raise RuntimeError(err_msg)
 
-                sources = data.get("kaynaklar", [])
-                metrik = data.get("metrik", {})
-                st.markdown(answer)
-                render_sources(sources)
-                elapsed = time.monotonic() - started
-                st.caption(
-                    f"Yanıt süresi: {elapsed:.1f} sn · Tur: {metrik.get('sohbet_turu', 1)} · Kaynak: {len(sources)}"
-                )
-                messages.append({"role": "assistant", "content": answer, "kaynaklar": sources})
-                st.rerun()
-            except (requests.RequestException, ValueError, RuntimeError) as exc:
-                st.warning(
-                    str(exc)
-                    if isinstance(exc, RuntimeError)
-                    else "Model bağlantısı kesildi. Lütfen API sunucusunun çalıştığını kontrol ediniz."
-                )
+                for raw_line in response.iter_lines(decode_unicode=True):
+                    if not raw_line:
+                        continue
+                    event = json.loads(raw_line)
+                    if event.get("hata"):
+                        raise RuntimeError(event["hata"])
+                    if "kaynaklar" in event:
+                        sources = event.get("kaynaklar") or []
+                    if event.get("metin"):
+                        chunks.append(event["metin"])
+                        placeholder.markdown("".join(chunks) + " ▌")
+                    if event.get("durum") == "bitti":
+                        done = True
+
+            answer = "".join(chunks).strip()
+            if not done or not answer:
+                raise RuntimeError("Model boş yanıt döndürdü.")
+
+            placeholder.markdown(answer)
+            render_sources(sources)
+            elapsed = time.monotonic() - started
+            turn_no = len([m for m in messages if m["role"] == "user"])
+            st.caption(f"Yanıt süresi: {elapsed:.1f} sn · Tur: {turn_no} · Kaynak: {len(sources)}")
+            messages.append({"role": "assistant", "content": answer, "kaynaklar": sources})
+            st.rerun()
+        except (requests.RequestException, ValueError, RuntimeError) as exc:
+            placeholder.empty()
+            st.warning(
+                str(exc)
+                if isinstance(exc, RuntimeError)
+                else "Model bağlantısı kesildi. Lütfen API sunucusunun çalıştığını kontrol ediniz."
+            )
